@@ -25,3 +25,15 @@ jobs:
       - run: scripts/check-r7-packaging.sh
       - run: scripts/check-repository-boundary.sh
       - run: scripts/test-repository-boundary.sh
+
+  journey-harnesses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build subproject journey harnesses
+        run: scripts/build-e2e-harnesses "$RUNNER_TEMP/harnesses"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clipmesh-journeys
+          path: ${{ runner.temp }}/harnesses/
+          if-no-files-found: error
