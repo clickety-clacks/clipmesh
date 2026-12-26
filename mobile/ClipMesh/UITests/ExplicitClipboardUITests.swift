@@ -9,6 +9,54 @@ final class ExplicitClipboardUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
+    func testOfflineConnectionRejectsInvalidAddress() throws {
+        #if targetEnvironment(simulator)
+        guard ProcessInfo.processInfo.environment["CLIPMESH_DISPOSABLE_SIMULATOR"] == "1" else {
+            throw XCTSkip("Requires the disposable simulator journey")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        addUIInterruptionMonitor(withDescription: "Simulator paste permission") { alert in
+            let allow = alert.buttons["Allow Paste"]
+            guard allow.exists else { return false }
+            allow.tap()
+            return true
+        }
+        app.launch()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let permission = springboard.alerts.buttons["Allow Paste"]
+        if permission.waitForExistence(timeout: 5) { permission.tap() }
+
+        let send = app.buttons["copyToClipMesh"]
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        XCTAssertFalse(send.isEnabled)
+        app.buttons["Settings"].tap()
+        let field = app.descendants(matching: .any).matching(NSPredicate(
+            format: "elementType IN %@",
+            [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]
+        )).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        let invalidAddress = "invalid"
+        field.tap()
+        field.typeText(invalidAddress)
+        XCTAssertTrue((field.value as? String)?.contains(invalidAddress) == true)
+        app.buttons["Save"].tap()
+        let error = app.staticTexts["Enter a numeric Tailnet ws URL with the /v1/stream path."]
+        XCTAssertTrue(error.waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        XCTAssertFalse(send.isEnabled)
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertFalse((field.value as? String)?.contains(invalidAddress) == true)
+        #else
+        throw XCTSkip("Requires a disposable simulator")
+        #endif
+    }
+
     func testImagePreviewSendAndThumbnailCopy() throws {
         let endpoint = ProcessInfo.processInfo.environment["CLIPMESH_TEST_HUB_URL"] ?? ""
         guard endpoint.hasPrefix("ws://") else { throw XCTSkip("Requires an isolated test hub") }

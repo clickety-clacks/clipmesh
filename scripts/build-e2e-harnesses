@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Build ClipMesh journey inputs for an isolated checkout of a Git revision."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+PLATFORMS = {
+    "hub": "linux",
+    "linux-agent": "linux",
+    "deployment": "linux",
+    "macos-agent": "macos",
+    "ios": "macos",
+    "ipados": "macos",
+}
+
+ENTRY = """#!/bin/bash
+set -eu
+mkdir source
+tar -xzf "${{ORG_E2E_INPUTS:?}}/source.tar.gz" -C source
+cd source
+exec bash scripts/e2e/{journey}.sh
+"""
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("destination", type=Path, help="new output directory")
+    parser.add_argument("--revision", default="HEAD")
+    parser.add_argument("--journey", choices=PLATFORMS, action="append")
+    args = parser.parse_args()
+    repo = Path(__file__).resolve().parents[1]
+    commit = subprocess.check_output(
+        ["git", "rev-parse", "--verify", args.revision + "^{commit}"], cwd=repo, text=True
+    ).strip()
+    journeys = args.journey or list(PLATFORMS)
+    for journey in journeys:
+        subprocess.run(["git", "cat-file", "-e", f"{commit}:scripts/e2e/{journey}.sh"],
+                       cwd=repo, check=True)
+    runner = os.environ.get("ORG_E2E_RUNNER") or shutil.which("org-e2e")
+    dest = args.destination.resolve()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as scratch:
+        stage = Path(scratch)
+        archive = stage / "source.tar.gz"
+        subprocess.run(["git", "archive", "--format=tar.gz", "-o", archive, commit],
+                       cwd=repo, check=True)
+        bundle = stage / "harnesses"
+        for journey in dict.fromkeys(journeys):
+            root = bundle / journey / "org-e2e"
+            inputs = root / "inputs"
+            inputs.mkdir(parents=True)
+            if runner:
+                subprocess.run([sys.executable, runner, "init", root.parent], check=True)
+            shutil.copyfile(archive, inputs / archive.name)
+            (inputs / "revision").write_text(commit + "\n")
+            (root / "journey.sh").write_text(ENTRY.format(journey=journey))
+            print(f"{journey}: {PLATFORMS[journey]} {commit}")
+        if dest.exists():
+            parser.error(f"output directory already exists: {dest}")
+        bundle.rename(dest)
+
+
+if __name__ == "__main__":
+    main()

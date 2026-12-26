@@ -53,3 +53,7 @@ To receive something, find it in the shared history and tap it to copy. Files
 have Copy and Share actions after downloading. You can also tap an image thumbnail
 to copy it. Entries show the device they came from, and search finds text,
 filenames, and device names.
+
+## Testing
+
+[Build and run the subproject journey harnesses](docs/e2e.md).
