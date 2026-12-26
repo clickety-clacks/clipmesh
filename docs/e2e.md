@@ -22,6 +22,8 @@ scripts/build-e2e-harnesses /tmp/clipmesh-harnesses --journey hub
 python3 "$ORG_E2E_RUNNER" run /tmp/clipmesh-harnesses/hub linux
 ```
 
+With the Ops tool configured, setup also initializes the shared runner scaffold
+for each selected journey. CI packages the portable inputs on its hosted runner.
 Use a new output directory for each build. Omit `--journey` to build all six
 harnesses. To run a CI-built harness, unpack the Actions artifact and pass the
 desired journey directory and platform to the same runner command. Building
