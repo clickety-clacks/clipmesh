@@ -71,7 +71,7 @@ normalize_url_host() {
 
 is_reserved_network_host() {
   case "$1" in
-    github.com|example.invalid|*.example.invalid|local-tailscaled) return 0 ;;
+    github.com|static.rust-lang.org|example.invalid|*.example.invalid|local-tailscaled) return 0 ;;
     *) return 1 ;;
   esac
 }
