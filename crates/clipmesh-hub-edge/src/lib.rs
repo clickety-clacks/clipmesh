@@ -3384,9 +3384,19 @@ mod tests {
         let server = thread::spawn(move || listener.accept_and_serve());
         let mut client = TcpStream::connect(address).unwrap();
         client.write_all(b"GET /v1/stream HTTP/1.1\r\nHost: simulator\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Protocol: clipmesh.v1\r\n\r\n").unwrap();
-        let mut response = [0_u8; 1024];
-        let size = client.read(&mut response).unwrap();
-        assert!(std::str::from_utf8(&response[..size])
+        // WebSocket frames can follow the handshake in the same read, so
+        // inspect only the HTTP header block.
+        let mut response = Vec::new();
+        let mut chunk = [0_u8; 1024];
+        let header_end = loop {
+            if let Some(end) = response.windows(4).position(|w| w == b"\r\n\r\n") {
+                break end;
+            }
+            let size = client.read(&mut chunk).unwrap();
+            assert!(size > 0, "connection closed before the handshake completed");
+            response.extend_from_slice(&chunk[..size]);
+        };
+        assert!(std::str::from_utf8(&response[..header_end])
             .unwrap()
             .contains("101 Switching Protocols"));
         client.write_all(&[0x88, 0x80, 0, 0, 0, 0]).unwrap();
